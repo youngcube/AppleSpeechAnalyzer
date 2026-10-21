@@ -90,7 +90,7 @@ final class MainViewController: NSViewController, NSUserInterfaceValidations {
         header.spacing = 5
         let title = NSTextField(labelWithString: "语音转文字")
         title.font = .systemFont(ofSize: 25, weight: .semibold)
-        let subtitle = NSTextField(labelWithString: "选择音频文件，识别文字并导出字幕或逐行文本。")
+        let subtitle = NSTextField(labelWithString: "选择音频或视频文件，识别语音并导出字幕或逐行文本。")
         subtitle.font = .systemFont(ofSize: 13)
         subtitle.textColor = .secondaryLabelColor
         header.addArrangedSubview(title)
@@ -275,10 +275,10 @@ final class MainViewController: NSViewController, NSUserInterfaceValidations {
         guard analysisTask == nil, let window = view.window else { return }
         let panel = NSOpenPanel()
         panel.title = "选择要识别的文件"
-        panel.message = "选择要转换为文字的音频文件。"
+        panel.message = "选择音频或含有音轨的视频文件（如 MP4、MOV）。"
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
-        panel.allowedContentTypes = [.audio]
+        panel.allowedContentTypes = [.audio, .movie]
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let url = panel.url, let self else { return }
             self.selectedFileURL = url
@@ -341,7 +341,7 @@ final class MainViewController: NSViewController, NSUserInterfaceValidations {
     private func receive(_ event: RecognitionEvent, runID: UUID) {
         guard activeRecognitionID == runID, !isCancelling else { return }
         switch event {
-        case .preparingAudio: statusLabel.stringValue = "正在读取音频文件…"
+        case .preparingAudio: statusLabel.stringValue = "正在读取文件中的音频…"
         case .downloadingAssets: statusLabel.stringValue = "首次使用该语言，正在下载识别资源…"
         case .recognizing: statusLabel.stringValue = "正在识别…"
         case let .fragment(text):
