@@ -15,36 +15,57 @@ struct SubtitleCue: Sendable {
 enum TranscriptExporter {
     static func cues(for result: AnalysisResult) -> [SubtitleCue] {
         var cues: [SubtitleCue] = []
-        var current: [WordResult] = []
-        var currentText = ""
-
-        func flush() {
-            guard let first = current.first else { return }
-            cues.append(SubtitleCue(
-                startMs: max(0, first.startMs),
-                endMs: max(first.startMs + 1, current.map(\.endMs).max() ?? first.endMs),
-                text: currentText
-            ))
-            current.removeAll(keepingCapacity: true)
-            currentText = ""
-        }
-
         let words = result.words.sorted {
             $0.startMs == $1.startMs ? $0.endMs < $1.endMs : $0.startMs < $1.startMs
-        }
-        for word in words where !word.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            if let first = current.first, let last = current.last {
-                let endsSentence = last.text.last.map { ".!?。！？；;".contains($0) } ?? false
-                if word.startMs - last.endMs >= 1_200 || word.endMs - first.startMs > 5_500
-                    || current.count >= 10 || currentText.count + word.text.count > 42 || endsSentence {
-                    flush()
+        }.filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        var start = 0
+        while start < words.count {
+            var end = start
+            var text = ""
+            var punctuationBreak: Int?
+            var pauseBreak: Int?
+            while end < words.count {
+                let word = words[end]
+                var candidate = text
+                TranscriptText.append(&candidate, word.text.trimmingCharacters(in: .whitespacesAndNewlines))
+                if end > start {
+                    let gap = word.startMs - words[end - 1].endMs
+                    if gap >= 800 { break }
+                    if candidate.count > 42 || word.endMs - words[start].startMs > 5_500 {
+                        // Prefer the last phrase boundary before reaching the limit.
+                        end = punctuationBreak ?? pauseBreak ?? end
+                        break
+                    }
+                    if gap >= 350, text.count >= 12 { pauseBreak = end }
+                }
+                text = candidate
+                end += 1
+                let ending = word.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    .trimmingCharacters(in: CharacterSet(charactersIn: "\"'”’」』）)]】》〉»"))
+                if isSentenceEnd(ending) { break }
+                if ending.last.map({ ",，、:：;；".contains($0) }) == true,
+                   text.count >= 12 {
+                    punctuationBreak = end
                 }
             }
-            current.append(word)
-            TranscriptText.append(&currentText, word.text.trimmingCharacters(in: .whitespacesAndNewlines))
+            let segment = words[start..<end]
+            let cueText = segment.reduce(into: "") { text, word in
+                TranscriptText.append(&text, word.text.trimmingCharacters(in: .whitespacesAndNewlines))
+            }
+            cues.append(SubtitleCue(
+                startMs: max(0, words[start].startMs),
+                endMs: max(words[start].startMs + 1, segment.map(\.endMs).max() ?? words[start].endMs),
+                text: cueText
+            ))
+            start = end
         }
-        flush()
         return cues
+    }
+
+    private static func isSentenceEnd(_ text: String) -> Bool {
+        guard let last = text.last, ".!?。！？…".contains(last) else { return false }
+        let abbreviations: Set<String> = ["mr.", "mrs.", "ms.", "dr.", "prof.", "sr.", "jr.", "vs.", "e.g.", "i.e."]
+        return !abbreviations.contains(text.lowercased())
     }
 
     static func content(_ result: AnalysisResult, format: TranscriptFormat) throws -> String {

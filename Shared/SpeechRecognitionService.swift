@@ -93,7 +93,7 @@ actor SpeechRecognitionService {
                 try await analyzer.finalizeAndFinishThroughEndOfInput()
                 let fragments = try await resultTask.value
                 try Task.checkCancellation()
-                let words = fragments.flatMap(\.words).sorted {
+                let words = TranscriptFragment.timedWords(in: fragments).sorted {
                     $0.startMs == $1.startMs ? $0.endMs < $1.endMs : $0.startMs < $1.startMs
                 }
                 guard !words.isEmpty else { throw RecognitionError.noWords }
@@ -112,20 +112,46 @@ actor SpeechRecognitionService {
         }
     }
 
-    private static func makeFragment(from attributedText: AttributedString) -> TranscriptFragment {
+    nonisolated static func makeFragment(from attributedText: AttributedString) -> TranscriptFragment {
+        // Timing attributes describe spoken words. Punctuation can live in separate
+        // runs with no timing, or with a zero duration, so retain the text between
+        // timed runs instead of rebuilding the transcript from those runs alone.
+        let timedRuns = attributedText.runs.filter { run in
+            guard let range = run.audioTimeRange else { return false }
+            let start = CMTimeGetSeconds(range.start)
+            let duration = CMTimeGetSeconds(range.duration)
+            return start.isFinite && duration.isFinite && duration > 0
+                && attributedText[run.range].characters.contains { !$0.isWhitespace && !$0.isPunctuation }
+        }
         var words: [WordResult] = []
-        for run in attributedText.runs {
-            guard let timeRange = run.audioTimeRange else { continue }
-            let text = String(attributedText[run.range].characters).trimmingCharacters(in: .whitespacesAndNewlines)
+        var textStart = attributedText.startIndex
+        for (index, run) in timedRuns.enumerated() {
+            let timeRange = run.audioTimeRange!
+            var textEnd = attributedText.endIndex
+            if index + 1 < timedRuns.count {
+                textEnd = timedRuns[index + 1].range.lowerBound
+                // Opening quotes/brackets belong to the following word; closing
+                // punctuation belongs to the word that precedes it.
+                while textEnd > run.range.upperBound {
+                    let previous = attributedText.characters.index(before: textEnd)
+                    let character = attributedText.characters[previous]
+                    let before = previous > attributedText.startIndex
+                        ? attributedText.characters[attributedText.characters.index(before: previous)] : nil
+                    guard character.isWhitespace || TranscriptText.isOpeningPunctuation(character, after: before) else { break }
+                    textEnd = previous
+                }
+            }
+            let text = String(attributedText[textStart..<textEnd].characters)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
             let start = CMTimeGetSeconds(timeRange.start)
             let duration = CMTimeGetSeconds(timeRange.duration)
-            guard !text.isEmpty, start.isFinite, duration.isFinite, duration > 0 else { continue }
             let startMs = max(0, Int64((start * 1_000).rounded()))
             words.append(WordResult(
                 text: text, startMs: startMs,
                 endMs: max(startMs + 1, Int64(((start + duration) * 1_000).rounded())),
                 confidence: run.transcriptionConfidence ?? 0
             ))
+            textStart = textEnd
         }
         return TranscriptFragment(text: String(attributedText.characters), words: words)
     }
