@@ -20,6 +20,7 @@
 
 /* Begin PBXFileReference section */
 		86DD7E9D3024E3AC00F747D0 /* AppleSpeechAnalyzer */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = AppleSpeechAnalyzer; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000003 /* AppleSpeechAnalyzerGUI.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AppleSpeechAnalyzerGUI.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -28,10 +29,27 @@
 			path = AppleSpeechAnalyzer;
 			sourceTree = "<group>";
 		};
+		A10000000000000000000001 /* AppleSpeechAnalyzerGUI */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = AppleSpeechAnalyzerGUI;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000002 /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		86DD7E9A3024E3AC00F747D0 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000000000000000000006 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -45,6 +63,8 @@
 			isa = PBXGroup;
 			children = (
 				86DD7E9F3024E3AC00F747D0 /* AppleSpeechAnalyzer */,
+				A10000000000000000000001 /* AppleSpeechAnalyzerGUI */,
+				A10000000000000000000002 /* Shared */,
 				86DD7E9E3024E3AC00F747D0 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -53,6 +73,7 @@
 			isa = PBXGroup;
 			children = (
 				86DD7E9D3024E3AC00F747D0 /* AppleSpeechAnalyzer */,
+				A10000000000000000000003 /* AppleSpeechAnalyzerGUI.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -74,6 +95,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				86DD7E9F3024E3AC00F747D0 /* AppleSpeechAnalyzer */,
+				A10000000000000000000002 /* Shared */,
 			);
 			name = AppleSpeechAnalyzer;
 			packageProductDependencies = (
@@ -81,6 +103,27 @@
 			productName = AppleSpeechAnalyzer;
 			productReference = 86DD7E9D3024E3AC00F747D0 /* AppleSpeechAnalyzer */;
 			productType = "com.apple.product-type.tool";
+		};
+		A10000000000000000000004 /* AppleSpeechAnalyzerGUI */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A10000000000000000000008 /* Build configuration list for PBXNativeTarget "AppleSpeechAnalyzerGUI" */;
+			buildPhases = (
+				A10000000000000000000005 /* Sources */,
+				A10000000000000000000006 /* Frameworks */,
+				A10000000000000000000007 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				A10000000000000000000001 /* AppleSpeechAnalyzerGUI */,
+				A10000000000000000000002 /* Shared */,
+			);
+			name = AppleSpeechAnalyzerGUI;
+			productName = AppleSpeechAnalyzerGUI;
+			productReference = A10000000000000000000003 /* AppleSpeechAnalyzerGUI.app */;
+			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
 
@@ -94,6 +137,9 @@
 				TargetAttributes = {
 					86DD7E9C3024E3AC00F747D0 = {
 						CreatedOnToolsVersion = 26.6;
+					};
+					A10000000000000000000004 = {
+						CreatedOnToolsVersion = 27.1;
 					};
 				};
 			};
@@ -112,12 +158,30 @@
 			projectRoot = "";
 			targets = (
 				86DD7E9C3024E3AC00F747D0 /* AppleSpeechAnalyzer */,
+				A10000000000000000000004 /* AppleSpeechAnalyzerGUI */,
 			);
 		};
 /* End PBXProject section */
 
+/* Begin PBXResourcesBuildPhase section */
+		A10000000000000000000007 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
 /* Begin PBXSourcesBuildPhase section */
 		86DD7E993024E3AC00F747D0 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000000000000000000005 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -275,6 +339,48 @@
 			};
 			name = Release;
 		};
+		A10000000000000000000009 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Apple Speech Analyzer";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.cube.AppleSpeechAnalyzerGUI;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		A1000000000000000000000A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Apple Speech Analyzer";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.cube.AppleSpeechAnalyzerGUI;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -292,6 +398,15 @@
 			buildConfigurations = (
 				86DD7EA53024E3AC00F747D0 /* Debug */,
 				86DD7EA63024E3AC00F747D0 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A10000000000000000000008 /* Build configuration list for PBXNativeTarget "AppleSpeechAnalyzerGUI" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A10000000000000000000009 /* Debug */,
+				A1000000000000000000000A /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
