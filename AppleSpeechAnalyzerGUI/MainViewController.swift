@@ -9,6 +9,7 @@ final class MainViewController: NSViewController, NSUserInterfaceValidations {
     private var analysisTask: Task<Void, Never>?
     private var localeTask: Task<Void, Never>?
     private var activeRecognitionID: UUID?
+    private let engines = RecognitionEngine.allCases
     private var locales: [Locale] = []
     private var isCancelling = false
     private var partialTranscript = ""
@@ -23,6 +24,7 @@ final class MainViewController: NSViewController, NSUserInterfaceValidations {
         return field
     }()
     private let chooseButton = NSButton(title: "选择文件…", target: nil, action: nil)
+    private let enginePopup = NSPopUpButton()
     private let languagePopup = NSPopUpButton()
     private let formatPopup = NSPopUpButton()
     private let recognizeButton = NSButton(title: "开始识别", target: nil, action: nil)
@@ -47,7 +49,7 @@ final class MainViewController: NSViewController, NSUserInterfaceValidations {
     }()
 
     override func loadView() {
-        view = NSView(frame: NSRect(x: 0, y: 0, width: 900, height: 760))
+        view = NSView(frame: NSRect(x: 0, y: 0, width: 900, height: 800))
     }
 
     override func viewDidLoad() {
@@ -63,6 +65,14 @@ final class MainViewController: NSViewController, NSUserInterfaceValidations {
         cancelButton.keyEquivalent = "\u{1b}"
         exportButton.target = self
         exportButton.action = #selector(exportResult(_:))
+        enginePopup.target = self
+        enginePopup.action = #selector(engineChanged(_:))
+        enginePopup.addItems(withTitles: engines.map(\.displayName))
+        if let savedRaw = UserDefaults.standard.string(forKey: "recognitionEngine"),
+           let savedEngine = RecognitionEngine(rawValue: savedRaw),
+           let index = engines.firstIndex(of: savedEngine) {
+            enginePopup.selectItem(at: index)
+        }
         languagePopup.target = self
         languagePopup.action = #selector(languageChanged(_:))
         languagePopup.addItem(withTitle: "正在加载…")
@@ -98,11 +108,14 @@ final class MainViewController: NSViewController, NSUserInterfaceValidations {
         root.addArrangedSubview(header)
 
         let fileRow = makeRow(title: "识别文件", controls: [filePathField, chooseButton])
+        let engineRow = makeRow(title: "识别引擎", controls: [NSView(), enginePopup])
         let languageRow = makeRow(title: "识别语言", controls: [NSView(), languagePopup])
-        let settings = makeSection(title: "识别设置", rows: [fileRow, languageRow])
+        let settings = makeSection(title: "识别设置", rows: [fileRow, engineRow, languageRow])
         root.addArrangedSubview(settings)
         settings.widthAnchor.constraint(equalTo: root.widthAnchor).isActive = true
         languagePopup.widthAnchor.constraint(equalToConstant: 280).isActive = true
+        enginePopup.widthAnchor.constraint(equalTo: languagePopup.widthAnchor).isActive = true
+        enginePopup.setAccessibilityLabel("识别引擎")
         languagePopup.setAccessibilityLabel("识别语言")
         filePathField.setAccessibilityLabel("识别文件路径")
         chooseButton.setContentHuggingPriority(.required, for: .horizontal)
@@ -242,19 +255,43 @@ final class MainViewController: NSViewController, NSUserInterfaceValidations {
         return row
     }
 
+    private var selectedEngine: RecognitionEngine {
+        let index = enginePopup.indexOfSelectedItem
+        return engines.indices.contains(index) ? engines[index] : .dictation
+    }
+
     private func loadLanguages() {
+        localeTask?.cancel()
+        let engine = selectedEngine
+        locales = []
+        languagePopup.removeAllItems()
+        languagePopup.addItem(withTitle: "正在加载…")
+        if analysisTask == nil {
+            statusLabel.stringValue = "正在加载支持的语言…"
+        }
+        updateControls()
         localeTask = Task { [weak self] in
-            let supported = await SpeechRecognitionService.supportedLocales()
+            let supported = await SpeechRecognitionService.supportedLocales(for: engine)
             guard !Task.isCancelled, let self else { return }
             locales = supported.sorted { self.languageTitle($0).localizedStandardCompare(self.languageTitle($1)) == .orderedAscending }
             languagePopup.removeAllItems()
-            languagePopup.addItems(withTitles: locales.map(languageTitle))
-            let preferred = Locale(identifier: UserDefaults.standard.string(forKey: "recognitionLocale") ?? "zh-CN")
-            if let index = locales.firstIndex(where: { $0.language.languageCode == preferred.language.languageCode && $0.region == preferred.region })
-                ?? locales.firstIndex(where: { $0.language.languageCode == preferred.language.languageCode }) {
-                languagePopup.selectItem(at: index)
+            if locales.isEmpty {
+                languagePopup.addItem(withTitle: "无可用语言")
+            } else {
+                languagePopup.addItems(withTitles: locales.map(languageTitle))
+                let preferred = Locale(identifier: UserDefaults.standard.string(forKey: "recognitionLocale") ?? "zh-CN")
+                if let index = locales.firstIndex(where: { $0.language.languageCode == preferred.language.languageCode && $0.region == preferred.region })
+                    ?? locales.firstIndex(where: { $0.language.languageCode == preferred.language.languageCode }) {
+                    languagePopup.selectItem(at: index)
+                }
             }
-            statusLabel.stringValue = locales.isEmpty ? "这台 Mac 暂无可用的识别语言" : "请选择要识别的文件"
+            if analysisTask == nil {
+                if locales.isEmpty {
+                    statusLabel.stringValue = "当前引擎在这台 Mac 暂无可用的识别语言"
+                } else {
+                    statusLabel.stringValue = selectedFileURL == nil ? "请选择要识别的文件" : "已选择文件，可以开始识别"
+                }
+            }
             updateControls()
             localeTask = nil
         }
@@ -264,6 +301,11 @@ final class MainViewController: NSViewController, NSUserInterfaceValidations {
         let identifier = locale.identifier(.bcp47)
         let name = Locale(identifier: "zh-Hans").localizedString(forIdentifier: identifier) ?? identifier
         return "\(name)（\(identifier)）"
+    }
+
+    @objc private func engineChanged(_ sender: Any?) {
+        UserDefaults.standard.set(selectedEngine.rawValue, forKey: "recognitionEngine")
+        loadLanguages()
     }
 
     @objc private func languageChanged(_ sender: Any?) {
@@ -296,6 +338,7 @@ final class MainViewController: NSViewController, NSUserInterfaceValidations {
     @objc private func startRecognition(_ sender: Any?) {
         guard analysisTask == nil, let url = selectedFileURL,
               locales.indices.contains(languagePopup.indexOfSelectedItem) else { return }
+        let engine = selectedEngine
         let locale = locales[languagePopup.indexOfSelectedItem].identifier
         let runID = UUID()
         activeRecognitionID = runID
@@ -313,7 +356,11 @@ final class MainViewController: NSViewController, NSUserInterfaceValidations {
                 updateControls()
             }
             do {
-                let result = try await analyzer.analyze(audioURL: url, requestedLocaleIdentifier: locale) { [weak self] event in
+                let result = try await analyzer.analyze(
+                    audioURL: url,
+                    requestedLocaleIdentifier: locale,
+                    engine: engine
+                ) { [weak self] event in
                     Task { @MainActor [weak self] in
                         self?.receive(event, runID: runID)
                     }
@@ -322,7 +369,7 @@ final class MainViewController: NSViewController, NSUserInterfaceValidations {
                 latestResult = result
                 resultTextView.string = try TranscriptExporter.content(result, format: .plainText)
                 let count = TranscriptExporter.cues(for: result).count
-                resultSummary.stringValue = "\(count) 条 · \(result.locale)"
+                resultSummary.stringValue = "\(count) 条 · \(result.locale) · \(engine.shortDisplayName)"
                 statusLabel.stringValue = "识别完成，可以导出结果"
             } catch {
                 if Task.isCancelled || error is CancellationError {
@@ -382,6 +429,7 @@ final class MainViewController: NSViewController, NSUserInterfaceValidations {
     private func updateControls() {
         let busy = analysisTask != nil
         chooseButton.isEnabled = !busy
+        enginePopup.isEnabled = !busy
         languagePopup.isEnabled = !busy && !locales.isEmpty
         formatPopup.isEnabled = !busy
         recognizeButton.isEnabled = !busy && selectedFileURL != nil && !locales.isEmpty

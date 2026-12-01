@@ -3,6 +3,25 @@ import CoreMedia
 import Foundation
 import Speech
 
+enum RecognitionEngine: String, CaseIterable, Sendable {
+    case dictation
+    case speech
+
+    var displayName: String {
+        switch self {
+        case .dictation: return "听写引擎（自动标点 · 推荐）"
+        case .speech: return "通用转写（SpeechTranscriber）"
+        }
+    }
+
+    var shortDisplayName: String {
+        switch self {
+        case .dictation: return "听写引擎"
+        case .speech: return "通用转写"
+        }
+    }
+}
+
 enum RecognitionEvent: Sendable {
     case preparingAudio
     case downloadingAssets(String)
@@ -11,51 +30,102 @@ enum RecognitionEvent: Sendable {
 }
 
 enum RecognitionError: LocalizedError {
-    case unavailable
+    case unavailable(RecognitionEngine)
     case unsupportedLocale(String)
     case missingInput(String)
     case noWords
 
     var errorDescription: String? {
         switch self {
-        case .unavailable: return "SpeechTranscriber 在这台 Mac 上不可用。"
-        case let .unsupportedLocale(locale): return "Apple Speech 不支持识别语言：\(locale)。"
+        case let .unavailable(engine): return "\(engine.shortDisplayName) 在这台 Mac 上不可用。"
+        case let .unsupportedLocale(locale): return "当前识别引擎不支持识别语言：\(locale)。"
         case let .missingInput(path): return "找不到输入文件：\(path)"
         case .noWords: return "没有识别到带时间戳的文字，请检查文件内容和识别语言。"
         }
     }
 }
 
+@available(macOS 26.0, *)
+private protocol TranscribedResult: SpeechModuleResult {
+    var text: AttributedString { get }
+}
+
+@available(macOS 26.0, *)
+extension SpeechTranscriber.Result: TranscribedResult {}
+
+@available(macOS 26.0, *)
+extension DictationTranscriber.Result: TranscribedResult {}
+
 /// Shared by the CLI and AppKit targets. File work runs outside the UI actor.
 @available(macOS 26.0, *)
 actor SpeechRecognitionService {
-    static func supportedLocales() async -> [Locale] {
-        await SpeechTranscriber.supportedLocales
+    static func supportedLocales(for engine: RecognitionEngine = .dictation) async -> [Locale] {
+        switch engine {
+        case .dictation:
+            return await DictationTranscriber.supportedLocales
+        case .speech:
+            guard SpeechTranscriber.isAvailable else { return [] }
+            return await SpeechTranscriber.supportedLocales
+        }
     }
 
     func analyze(
         audioURL: URL,
         requestedLocaleIdentifier: String,
+        engine: RecognitionEngine = .dictation,
         onEvent: @escaping @Sendable (RecognitionEvent) -> Void = { _ in }
     ) async throws -> AnalysisResult {
         try Task.checkCancellation()
         guard FileManager.default.fileExists(atPath: audioURL.path) else {
             throw RecognitionError.missingInput(audioURL.path)
         }
-        guard SpeechTranscriber.isAvailable else { throw RecognitionError.unavailable }
-        guard let locale = await SpeechTranscriber.supportedLocale(
-            equivalentTo: Locale(identifier: requestedLocaleIdentifier)
-        ) else { throw RecognitionError.unsupportedLocale(requestedLocaleIdentifier) }
+        let requestedLocale = Locale(identifier: requestedLocaleIdentifier)
 
-        onEvent(.preparingAudio)
-        let audioFile = try AVAudioFile(forReading: audioURL)
-        try Task.checkCancellation()
+        switch engine {
+        case .dictation:
+            guard !(await DictationTranscriber.supportedLocales).isEmpty else {
+                throw RecognitionError.unavailable(engine)
+            }
+            guard let locale = await DictationTranscriber.supportedLocale(equivalentTo: requestedLocale) else {
+                throw RecognitionError.unsupportedLocale(requestedLocaleIdentifier)
+            }
+            onEvent(.preparingAudio)
+            let audioFile = try AVAudioFile(forReading: audioURL)
+            try Task.checkCancellation()
+            let transcriber = DictationTranscriber(
+                locale: locale,
+                contentHints: [],
+                transcriptionOptions: [.punctuation],
+                reportingOptions: [],
+                attributeOptions: [.audioTimeRange, .transcriptionConfidence]
+            )
+            return try await runAnalysis(module: transcriber, locale: locale, audioFile: audioFile, onEvent: onEvent)
 
-        let transcriber = SpeechTranscriber(
-            locale: locale, transcriptionOptions: [], reportingOptions: [],
-            attributeOptions: [.audioTimeRange, .transcriptionConfidence]
-        )
-        let modules: [any SpeechModule] = [transcriber]
+        case .speech:
+            guard SpeechTranscriber.isAvailable else { throw RecognitionError.unavailable(engine) }
+            guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: requestedLocale) else {
+                throw RecognitionError.unsupportedLocale(requestedLocaleIdentifier)
+            }
+            onEvent(.preparingAudio)
+            let audioFile = try AVAudioFile(forReading: audioURL)
+            try Task.checkCancellation()
+            let transcriber = SpeechTranscriber(
+                locale: locale,
+                transcriptionOptions: [],
+                reportingOptions: [],
+                attributeOptions: [.audioTimeRange, .transcriptionConfidence]
+            )
+            return try await runAnalysis(module: transcriber, locale: locale, audioFile: audioFile, onEvent: onEvent)
+        }
+    }
+
+    private func runAnalysis<Module: SpeechModule>(
+        module: Module,
+        locale: Locale,
+        audioFile: AVAudioFile,
+        onEvent: @escaping @Sendable (RecognitionEvent) -> Void
+    ) async throws -> AnalysisResult where Module.Result: TranscribedResult {
+        let modules: [any SpeechModule] = [module]
         if await AssetInventory.status(forModules: modules) != .installed,
            let request = try await AssetInventory.assetInstallationRequest(supporting: modules) {
             onEvent(.downloadingAssets(locale.identifier))
@@ -71,7 +141,7 @@ actor SpeechRecognitionService {
         let analyzer = SpeechAnalyzer(modules: modules)
         let resultTask = Task<[TranscriptFragment], Error> {
             var fragments: [TranscriptFragment] = []
-            for try await result in transcriber.results {
+            for try await result in module.results {
                 try Task.checkCancellation()
                 guard result.isFinal else { continue }
                 let fragment = Self.makeFragment(from: result.text)
@@ -141,8 +211,10 @@ actor SpeechRecognitionService {
                     textEnd = previous
                 }
             }
-            let text = String(attributedText[textStart..<textEnd].characters)
-                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let text = TranscriptText.normalizeSpacing(
+                String(attributedText[textStart..<textEnd].characters)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+            )
             let start = CMTimeGetSeconds(timeRange.start)
             let duration = CMTimeGetSeconds(timeRange.duration)
             let startMs = max(0, Int64((start * 1_000).rounded()))
@@ -153,6 +225,9 @@ actor SpeechRecognitionService {
             ))
             textStart = textEnd
         }
-        return TranscriptFragment(text: String(attributedText.characters), words: words)
+        return TranscriptFragment(
+            text: TranscriptText.normalizeSpacing(String(attributedText.characters)),
+            words: words
+        )
     }
 }

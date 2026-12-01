@@ -19,13 +19,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         buildMenu()
         let controller = MainViewController()
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 900, height: 760),
+            contentRect: NSRect(x: 0, y: 0, width: 900, height: 800),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered, defer: false
         )
         window.title = "Apple Speech Analyzer"
         window.contentViewController = controller
-        window.contentMinSize = NSSize(width: 760, height: 680)
+        window.contentMinSize = NSSize(width: 760, height: 740)
         window.isReleasedWhenClosed = false
         window.center()
         window.setFrameAutosaveName("AppleSpeechAnalyzerGUI.MainWindow")
